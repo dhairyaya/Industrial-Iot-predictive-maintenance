@@ -1,0 +1,59 @@
+# ─── Shared internal network ──────────────────────────────────────────────────
+networks:
+  rul_network:
+    driver: bridge
+
+# ─── Named volumes ────────────────────────────────────────────────────────────
+volumes:
+  pgdata:
+
+services:
+
+  # ── 1. HiveMQ MQTT Broker ────────────────────────────────────────────────────
+  hivemq:
+    image: hivemq/hivemq-ce:latest
+    container_name: mqtt_broker
+    ports:
+      - "1883:1883"
+    restart: unless-stopped
+    networks:
+      - rul_network
+
+  # ── 2. TimescaleDB (time-series PostgreSQL) ───────────────────────────────────
+  timescaledb:
+    image: timescale/timescaledb:latest-pg14
+    container_name: time_series_db
+    environment:
+      POSTGRES_USER: ${DB_USER:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-adminpassword}
+      POSTGRES_DB: ${DB_NAME:-predictive_maintenance}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    restart: unless-stopped
+    networks:
+      - rul_network
+
+  # ── 3. Streamlit Dashboard ────────────────────────────────────────────────────
+  streamlit:
+    build: .
+    container_name: streamlit_dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      # Service names are used as hostnames inside Docker's internal network
+      - DB_HOST=timescaledb
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-predictive_maintenance}
+      - DB_USER=${DB_USER:-admin}
+      - DB_PASSWORD=${DB_PASSWORD:-adminpassword}
+      - MQTT_HOST=hivemq
+      - MQTT_PORT=1883
+    depends_on:
+      - timescaledb
+      - hivemq
+    restart: unless-stopped
+    networks:
+      - rul_network

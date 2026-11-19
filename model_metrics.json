@@ -1,0 +1,111 @@
+{
+  "dataset": "NASA C-MAPSS FD001",
+  "test_engines": 100,
+  "rmse": 13.67,
+  "mae": 10.02,
+  "r2_score": 0.8836,
+  "nasa_score": 281.06,
+  "rul_cap": 125,
+  "sample_predictions": [
+    {
+      "engine_id": 1,
+      "actual_rul": 112,
+      "predicted_rul": 113.2
+    },
+    {
+      "engine_id": 2,
+      "actual_rul": 98,
+      "predicted_rul": 117.7
+    },
+    {
+      "engine_id": 3,
+      "actual_rul": 69,
+      "predicted_rul": 42.8
+    },
+    {
+      "engine_id": 4,
+      "actual_rul": 82,
+      "predicted_rul": 76.3
+    },
+    {
+      "engine_id": 5,
+      "actual_rul": 91,
+      "predicted_rul": 108.4
+    },
+    {
+      "engine_id": 6,
+      "actual_rul": 93,
+      "predicted_rul": 113.5
+    },
+    {
+      "engine_id": 7,
+      "actual_rul": 91,
+      "predicted_rul": 108.6
+    },
+    {
+      "engine_id": 8,
+      "actual_rul": 95,
+      "predicted_rul": 89.5
+    },
+    {
+      "engine_id": 9,
+      "actual_rul": 111,
+      "predicted_rul": 117.2
+    },
+    {
+      "engine_id": 10,
+      "actual_rul": 96,
+      "predicted_rul": 80.2
+    },
+    {
+      "engine_id": 11,
+      "actual_rul": 97,
+      "predicted_rul": 84.4
+    },
+    {
+      "engine_id": 12,
+      "actual_rul": 124,
+      "predicted_rul": 91.2
+    },
+    {
+      "engine_id": 13,
+      "actual_rul": 95,
+      "predicted_rul": 72.3
+    },
+    {
+      "engine_id": 14,
+      "actual_rul": 107,
+      "predicted_rul": 111.2
+    },
+    {
+      "engine_id": 15,
+      "actual_rul": 83,
+      "predicted_rul": 109.1
+    },
+    {
+      "engine_id": 16,
+      "actual_rul": 84,
+      "predicted_rul": 106.9
+    },
+    {
+      "engine_id": 17,
+      "actual_rul": 50,
+      "predicted_rul": 53.3
+    },
+    {
+      "engine_id": 18,
+      "actual_rul": 28,
+      "predicted_rul": 26.7
+    },
+    {
+      "engine_id": 19,
+      "actual_rul": 87,
+      "predicted_rul": 107.9
+    },
+    {
+      "engine_id": 20,
+      "actual_rul": 16,
+      "predicted_rul": 8.2
+    }
+  ]
+}
