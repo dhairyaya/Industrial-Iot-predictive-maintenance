@@ -1,12 +1,27 @@
 # 🏭 Project P_215: Industrial Machine Remaining Useful Life (RUL) Prediction
 
+[![Live Website](https://img.shields.io/badge/Live%20Website-Streamlit%20Cloud-brightgreen?style=for-the-badge&logo=streamlit)](https://p215-industrial-rul.streamlit.app)
+[![GitHub Repository](https://img.shields.io/badge/GitHub-Repository-blue?style=for-the-badge&logo=github)](https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![MQTT](https://img.shields.io/badge/Protocol-MQTT%20v5.0-orange.svg)](https://hivemq.com/)
 [![LSTM](https://img.shields.io/badge/Model-Bidirectional%20LSTM-brightgreen.svg)](https://keras.io/)
 [![Streamlit](https://img.shields.io/badge/UI-Streamlit%201.64-red.svg)](https://streamlit.io/)
 [![TimescaleDB](https://img.shields.io/badge/Database-TimescaleDB%202.x-yellow.svg)](https://www.timescale.com/)
 
+> 🌐 **Live Web Application:** **[https://p215-industrial-rul.streamlit.app](https://p215-industrial-rul.streamlit.app)**  
+> 📁 **GitHub Repository:** **[https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance](https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance)**
+
 An end-to-end industrial predictive maintenance platform built for **Project P_215**. It streams simulated degradation telemetry from the **NASA C-MAPSS dataset** via **MQTT**, persists time-series readings in **TimescaleDB**, trains a **Bidirectional LSTM** neural network to estimate remaining operating life (RUL), and delivers real-time **early maintenance warnings** through an interactive **Streamlit** dashboard.
+
+---
+
+## 📚 Project Documentation & Specifications
+
+| Document | File Link | Description |
+|---|---|---|
+| **Software Requirements Specification (SRS)** | [docs/SRS_P215_Industrial_Machine_RUL.md](file:///c:/Users/acer/OneDrive/Desktop/project_215_hcl/docs/SRS_P215_Industrial_Machine_RUL.md) | Complete IEEE 830 compliant requirements specification matching industrial review standards. |
+| **Comprehensive Technical Documentation** | [docs/PROJECT_DOCUMENTATION_P215.md](file:///c:/Users/acer/OneDrive/Desktop/project_215_hcl/docs/PROJECT_DOCUMENTATION_P215.md) | 6-page comprehensive architecture, telemetry schemas, and prognostics review. |
+| **Entity-Relationship (ER) Architecture** | [docs/ER_DIAGRAM.md](file:///c:/Users/acer/OneDrive/Desktop/project_215_hcl/docs/ER_DIAGRAM.md) | TimescaleDB hypertable schema, relational entities, Mermaid diagram, and indexing strategy. |
 
 ---
 
@@ -76,29 +91,32 @@ The LSTM model employs a **Piecewise-Linear RUL formulation (cap = 125 cycles)**
 
 ```
 project_215_hcl/
+├── docs/                            # Formal specifications and technical documentation
+│   ├── SRS_P215_Industrial_Machine_RUL.md
+│   ├── PROJECT_DOCUMENTATION_P215.md
+│   └── ER_DIAGRAM.md
 ├── .streamlit/
-│   ├── config.toml          # Streamlit server & custom theme
-│   └── secrets.toml         # Local secrets (gitignored)
-├── CMaps/                   # NASA C-MAPSS FD001–FD004 datasets
-│   ├── train_FD001.txt      # 20,631 training cycles
-│   ├── test_FD001.txt       # 13,096 verification cycles
-│   └── RUL_FD001.txt        # Ground truth RUL for 100 test engines
+│   ├── config.toml                  # Streamlit server & custom theme
+│   └── secrets.toml                 # Local secrets (gitignored)
+├── CMaps/                           # NASA C-MAPSS FD001–FD004 datasets
+│   ├── train_FD001.txt              # 20,631 training cycles
+│   ├── test_FD001.txt               # 13,096 verification cycles
+│   └── RUL_FD001.txt                # Ground truth RUL for 100 test engines
 ├── src/
-│   ├── dashboard.py         # Full-featured Streamlit predictive maintenance dashboard
-│   ├── producer.py          # Embedded IoT MQTT degradation streamer
-│   ├── consumer.py          # Resilient MQTT subscriber & TimescaleDB gateway
-│   └── train_model.py       # Bidirectional LSTM training & NASA evaluation script
-├── docker-compose.yml       # Docker orchestrator for TimescaleDB, HiveMQ & Streamlit
-├── Dockerfile               # Production container image for Streamlit app
-├── init.sql                 # TimescaleDB hypertable schema & index definitions
-├── lstm_rul_model.keras     # Trained Bidirectional LSTM neural network
-├── scaler.gz                # Fitted MinMaxScaler for real-time inference
-├── model_metrics.json       # Quantitative evaluation metrics on test engines
-├── requirements.txt         # Pinned Python package dependencies
-├── .env                     # Local environment settings (gitignored)
-├── .env.example             # Safe template for environment variables
-├── .gitignore               # Strict exclusion of secrets and virtual environments
-└── README.md                # Comprehensive documentation
+│   ├── dashboard.py                 # Full-featured Streamlit predictive maintenance dashboard
+│   ├── producer.py                  # Embedded IoT MQTT degradation streamer
+│   ├── consumer.py                  # Resilient MQTT subscriber & TimescaleDB gateway
+│   └── train_model.py               # Bidirectional LSTM training & NASA evaluation script
+├── docker-compose.yml               # Docker orchestrator for TimescaleDB, HiveMQ & Streamlit
+├── Dockerfile                       # Production container image for Streamlit app
+├── init.sql                         # TimescaleDB hypertable schema & index definitions
+├── lstm_rul_model.keras             # Trained Bidirectional LSTM neural network
+├── scaler.gz                        # Fitted MinMaxScaler for real-time inference
+├── model_metrics.json               # Quantitative evaluation metrics on test engines
+├── requirements.txt                 # Pinned Python package dependencies
+├── .env.example                     # Safe template for environment variables
+├── .gitignore                       # Strict exclusion of secrets and virtual environments
+└── README.md                        # Comprehensive documentation & quickstart
 ```
 
 ---
@@ -180,10 +198,7 @@ Copy `.env.example` to `.env` to customize hostnames and ports:
 ## 🐙 Push to GitHub
 
 ```bash
-git init
 git add .
-git commit -m "feat(P_215): complete production IoT predictive maintenance platform"
-git branch -M main
-git remote add origin <YOUR_GITHUB_REPO_URL>
-git push -u origin main
+git commit -m "docs: add comprehensive SRS, Project Documentation and ER diagrams"
+git push origin main
 ```
