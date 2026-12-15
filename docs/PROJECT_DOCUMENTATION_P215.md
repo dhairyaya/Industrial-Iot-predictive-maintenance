@@ -1,25 +1,28 @@
 # Project Documentation: Project P_215
 ## Industrial Machine Remaining Useful Life (RUL) Prediction
-### Embedded IoT Telemetry, TimescaleDB Persistence, Bidirectional LSTM Prognostics & Streamlit Dashboard
+### Simulated IoT Telemetry, TimescaleDB Persistence, Bidirectional LSTM Prognostics & Streamlit Dashboard
 
 ---
 
 ## Project Overview
 
-**Project P_215** is an industrial-grade predictive maintenance platform designed for high-bypass turbofan engines. The system streams simulated multi-sensor degradation telemetry from the **NASA C-MAPSS dataset** over an **MQTT message broker**, persists time-series observations into a **TimescaleDB hypertable**, performs real-time Remaining Useful Life (RUL) estimation using a **Bidirectional LSTM neural network**, and delivers **multilevel early maintenance warnings** through an interactive **Streamlit** dashboard.
+**Project P_215** is a predictive-maintenance project for high-bypass turbofan engines. A **simulated sensor publisher** reads the **NASA C-MAPSS FD001** dataset and can stream it over an **MQTT** broker into a **TimescaleDB** hypertable. A **Bidirectional LSTM** estimates Remaining Useful Life (RUL), and an interactive **Streamlit** dashboard presents prognostics, early-maintenance warnings, fleet status and held-out NASA test benchmarks.
+
+The public deployment **replays the NASA C-MAPSS FD001 dataset**. It does not attach a broker or database. The MQTT → TimescaleDB stack is a separately tested local pipeline. No embedded hardware is involved.
 
 | Area | Current Implementation Details |
 |---|---|
 | **Project Code / ID** | `P_215` |
-| **System Category** | Embedded IoT / Predictive Maintenance / Industry 4.0 |
+| **System Category** | Industrial IoT / Predictive Maintenance / Industry 4.0 |
 | **Core Essential Stack** | **MQTT + Python + LSTM + Streamlit** |
 | **Message Broker** | HiveMQ CE (MQTT v5.0, Port 1883) |
 | **Time-Series Database** | TimescaleDB 2.x (PostgreSQL 14, Port 5432) |
-| **Machine Learning Model** | Deep Bidirectional LSTM with Piecewise-Linear RUL (Cap: 125 cycles) |
-| **Test Set Accuracy** | **RMSE: 13.67 cycles** \| **MAE: 10.02 cycles** \| **$R^2$: 0.8836** |
-| **Live Web Application** | **[https://p215-industrial-rul.streamlit.app](https://p215-industrial-rul.streamlit.app)** |
+| **Machine Learning Model** | Bidirectional LSTM with Piecewise-Linear RUL (Cap: 125 cycles) |
+| **Test Set Accuracy — capped truth** | **RMSE: 13.06 cycles** \| **MAE: 9.09 cycles** \| **$R^2$: 0.8938** \| **NASA: 269.62** |
+| **Test Set Accuracy — uncapped truth** | RMSE: 14.42 cycles \| MAE: 10.16 cycles \| $R^2$: 0.8796 \| NASA: 304.97 |
+| **Live Web Application** | **[https://industrial-iot-rul.streamlit.app](https://industrial-iot-rul.streamlit.app)** |
 | **GitHub Repository** | **[https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance](https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance)** |
-| **Deployment Modes** | Multi-container Docker Compose + Streamlit Community Cloud (Hybrid Fallback) |
+| **Deployment Modes** | Streamlit Community Cloud (replay front-end) + local Docker Compose pipeline |
 
 ---
 
@@ -27,46 +30,46 @@
 
 ```
 ┌─────────────────┐       ┌─────────────────┐       ┌──────────────────┐       ┌──────────────────┐       ┌─────────────────┐
-│   PHYSICAL /    │       │     HIVEMQ      │       │    INGESTION     │       │   TIMESCALEDB    │       │  STREAMLIT UI   │
-│ IOT SIMULATION  │ ────▶ │   MQTT BROKER   │ ────▶ │     CONSUMER     │ ────▶ │    HYPERTABLE    │ ────▶ │ + BI-LSTM INFER │
+│   SIMULATED     │       │     HIVEMQ      │       │    INGESTION     │       │   TIMESCALEDB    │       │  STREAMLIT UI   │
+│     SENSOR      │ ────▶ │   MQTT BROKER   │ ────▶ │     CONSUMER     │ ────▶ │    HYPERTABLE    │ ────▶ │ + BI-LSTM INFER │
 │  [producer.py]  │       │   [Port 1883]   │       │  [consumer.py]   │       │   [Port 5432]    │       │  [dashboard.py] │
 └─────────────────┘       └─────────────────┘       └──────────────────┘       └──────────────────┘       └─────────────────┘
   Reads C-MAPSS             Publishes topic:          Validates packet           Chunks on 'time'           Evaluates 30-cyc
-  21 sensor readings        factory/engine/           JSON schema;               Index: engine_id           sliding window;
-  at configurable           telemetry with            deduplicates via           and time DESC;             outputs RUL and
-  speed (0.1s - 0.5s)       QoS 1                     ON CONFLICT                stores raw JSONB           early warnings
+  21 sensor readings        factory/engine/           JSON schema;               Unique index on            sliding window;
+  at configurable           telemetry with            deduplicates on            (engine_id, cycle,         outputs RUL and
+  speed (0.1s - 0.5s)       QoS 1 + MQTTv5            (engine_id,cycle,time)     time); raw JSONB           early warnings
 ```
 
 ---
 
 ## 1. Architecture and Pipeline Layers
 
-The application follows an asynchronous, decoupled, layered microservice architecture designed for high-throughput streaming and millisecond inference.
-
 | Layer | Implementation Class / File | Primary Technical Role |
 |---|---|---|
-| **IoT Sensing & Simulation** | `src/producer.py` | Emulates physical sensor arrays; reads C-MAPSS dataset and publishes structured JSON telemetry packets over MQTT. |
-| **Message Transport Bus** | HiveMQ CE Container | Enterprise MQTT v5.0 broker decoupling ingestion from persistence. |
-| **Data Ingestion Gateway** | `src/consumer.py` | Subscribes to telemetry stream, validates schemas, and executes batch inserts into the database. |
-| **Time-Series Storage** | TimescaleDB / `init.sql` | Partitioned hypertable optimized for high-write time-series workloads and windowed lookups. |
-| **Deep Prognostics Engine** | `src/train_model.py` / Keras | Bidirectional LSTM network that extracts bidirectional temporal degradation patterns. |
-| **Diagnostic Dashboard** | `src/dashboard.py` | Enterprise Streamlit frontend featuring Plotly telemetry charts, polar radar fingerprints, and alarm banners. |
+| **IoT Sensing & Simulation** | `src/producer.py` | Simulates a 21-channel sensor array; reads C-MAPSS and publishes JSON telemetry over MQTT v5. |
+| **Message Transport Bus** | HiveMQ CE container | MQTT broker decoupling ingestion from persistence. |
+| **Data Ingestion Gateway** | `src/consumer.py` | Subscribes with QoS 1, validates payloads, deduplicates and inserts into the database. |
+| **Time-Series Storage** | TimescaleDB / `init.sql` | Partitioned hypertable with a unique `(engine_id, cycle, time)` index. |
+| **Deep Prognostics Engine** | `src/train_model.py` / Keras | Bidirectional LSTM over 30-cycle windows; seed-controlled, engine-grouped validation. |
+| **Diagnostic Dashboard** | `src/dashboard.py` | Streamlit frontend with Plotly telemetry charts, radar drift view, alarm banners and benchmark views. |
 
 ---
 
-## 2. Embedded IoT Simulation & MQTT Protocol
+## 2. Simulated IoT Publisher & MQTT Protocol
 
-The IoT producer (`src/producer.py`) simulates the avionics sensor package on commercial turbofan aircraft.
+`src/producer.py` simulates the sensor package; it does not talk to real avionics hardware.
 
-### MQTT Specifications:
+### MQTT Specifications
 * **Topic:** `factory/engine/telemetry`
-* **Quality of Service (QoS):** `1` (At least once delivery)
-* **Sampling Rate:** Configurable from 0.1s (fast replay) to 0.5s (real-time simulation)
+* **Protocol:** MQTT v5.0 (`paho-mqtt` Callback API v2)
+* **Quality of Service:** `1` (at least once)
+* **Sampling Rate:** configurable from 0.1 s (fast replay) to 0.5 s
 
-### Telemetry Packet Payload:
+### Telemetry Packet Payload
 ```json
 {
   "time": "2026-11-19T11:45:00.123456+00:00",
+  "run_id": "sim-20261119T114500Z-1a2b3c4d",
   "engine_id": 1,
   "cycle": 142,
   "setting_1": -0.0007,
@@ -82,113 +85,131 @@ The IoT producer (`src/producer.py`) simulates the avionics sensor package on co
 }
 ```
 
-### CLI Options:
-* `python src/producer.py --engine 1 --speed 0.1` — Streams a specific engine to observe run-to-failure degradation.
-* `python src/producer.py --loop` — Continuously loops the simulation for exhibition and testing.
+### CLI Options
+* `python src/producer.py --engine 1 --speed 0.1` — stream one engine's run-to-failure degradation.
+* `python src/producer.py --loop` — continuously loop the simulation.
+
+Only FD001 is accepted (`--dataset train_FD001.txt`).
 
 ---
 
 ## 3. Ingestion Gateway & TimescaleDB Persistence
 
-The consumer (`src/consumer.py`) acts as the edge-to-cloud ingestion gateway:
-1. Maintains resilient connection retry loops to both HiveMQ and TimescaleDB.
-2. Performs JSON payload parsing and data type coercion.
-3. Inserts records into the `engine_telemetry` hypertable using parameter substitution:
+1. Resilient retry loops to both HiveMQ and TimescaleDB.
+2. JSON payload parsing and type coercion.
+3. Deduplicating inserts into the `engine_telemetry` hypertable:
+
 ```sql
-INSERT INTO engine_telemetry 
-(time, engine_id, cycle, setting_1, setting_2, setting_3, sensor_readings)
-VALUES (%s, %s, %s, %s, %s, %s, %s)
-ON CONFLICT DO NOTHING;
+INSERT INTO engine_telemetry
+(time, run_id, engine_id, cycle, setting_1, setting_2, setting_3, sensor_readings)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (engine_id, cycle, time) DO NOTHING;
 ```
-4. Provides continuous terminal logging and periodic throughput summaries.
+
+A QoS-1 redelivery carries the same `time`, so the unique index prevents duplicate `(engine_id, cycle)` rows. The unused `rul` column was removed; the dashboard deduplicates with `DISTINCT ON (cycle)` when reading.
 
 ---
 
 ## 4. Bidirectional LSTM Neural Network & Prognostics
 
 ### Why Bidirectional LSTM?
-Turbofan degradation exhibits both short-term thermodynamic fluctuation and long-term mechanical wear. A Bidirectional LSTM processes the 30-cycle sliding window in both forward and backward temporal directions, capturing subtle early degradation indicators that unidirectional LSTMs miss.
+Turbofan degradation combines short-term thermodynamic fluctuation with long-term mechanical wear. The Bidirectional LSTM processes a 30-cycle window in both temporal directions.
 
-### Model Architecture Topology:
+### Model Architecture Topology
 ```
 Input: (30 cycles, 15 active sensors)
    │
-Bidirectional LSTM (64 units) → Output: (30, 128)
-   │
-Spatial Dropout (0.2)
-   │
-LSTM (32 units) → Output: (32)
+Bidirectional LSTM (64 units) → (30, 128)
    │
 Dropout (0.2)
    │
-Dense (32 units, ReLU)
+LSTM (32 units) → (32)
    │
-Dense (16 units, ReLU)
+Dropout (0.2)
    │
-Dense (1 unit, Linear) → Predicted Remaining Useful Life (Cycles)
+Dense (32, ReLU) → Dense (16, ReLU) → Dense (1, Linear)
 ```
 
-### Piecewise-Linear RUL Formulation:
-Healthy turbofans during initial operation do not exhibit physical wear. RUL is capped at **125 cycles** per NASA standard practice:
-$$\text{RUL}_{\text{target}} = \min(125, \text{Max Cycle} - \text{Current Cycle})$$
+### Training Procedure
+* Labels are attached to the **last cycle of each window** (`y[i + 29]`), matching inference.
+* RUL target: `min(125, max_cycle - cycle)`.
+* Validation is an **explicit engine-grouped split** (`GroupShuffleSplit`, 15 % of engines); validation engine IDs are logged in `model_metrics.json`.
+* Seeds are fixed with `tf.keras.utils.set_random_seed` and NumPy; deterministic ops are enabled.
+* The final shipped model is refit on all training engines for the best-epoch count chosen on the grouped split.
+* Loss/validation loss per epoch is written to `training_history.json`.
+* `--seeds N` trains N seeds and reports mean ± std; `--analysis` adds plain-LSTM, 1D-CNN and Random-Forest baselines plus window-length and RUL-cap ablations.
 
-### Official Test Set Benchmark (`test_FD001.txt` + `RUL_FD001.txt`):
-* **Root Mean Squared Error (RMSE):** `13.67 cycles`
-* **Mean Absolute Error (MAE):** `10.02 cycles`
-* **Coefficient of Determination ($R^2$):** `0.8836`
-* **NASA Asymmetric Score:** `281.06`
+### Official Test Set Benchmark (`test_FD001.txt` + `RUL_FD001.txt`)
+
+| Metric | Capped truth (≤125) | Uncapped truth |
+|---|---|---|
+| RMSE | 13.06 cycles | 14.42 cycles |
+| MAE | 9.09 cycles | 10.16 cycles |
+| R² | 0.8938 | 0.8796 |
+| NASA asymmetric score (corrected) | 269.62 | 304.97 |
+| Early / late predictions | 52 early / 48 late | — |
+
+The NASA score uses `d = predicted − actual`, with early predictions (`d < 0`) penalised by `exp(−d/13) − 1` and late predictions (`d > 0`) by `exp(d/10) − 1`.
+
+Reproducibility: 5 seeds (42–46): RMSE 15.07 ± 2.06 cycles, MAE 10.53 ± 1.32 cycles, R² 0.86 ± 0.04, NASA 488.77 ± 261.42 (capped truth)
 
 ---
 
 ## 5. Diagnostic Workspaces & Early Maintenance Warnings
 
-The dashboard (`src/dashboard.py`) provides an enterprise dark theme and six dedicated workspaces:
+### Early Maintenance Warning System
+* 🟢 **NOMINAL (`RUL > 60`):** routine monitoring.
+* 🟡 **EARLY WARNING (`25 < RUL ≤ 60`):** Level 2 amber advisory; schedule inspection and spares.
+* 🔴 **CRITICAL ALARM (`RUL ≤ 25`):** Level 1 red alarm; emergency overhaul.
 
-### 🚨 Early Maintenance Warning System
-* 🟢 **NOMINAL OPERATION (`RUL > 60` cycles):** Machine in healthy state; standard monitoring.
-* 🟡 **EARLY WARNING ADVISORY (`25 < RUL ≤ 60` cycles):** Level 2 Amber Advisory Banner triggers; degradation accelerated; prompts planned inspection and ordering of replacement blades.
-* 🔴 **CRITICAL ALARM (`RUL ≤ 25` cycles):** Level 1 Red Emergency Alarm Banner triggers; imminent failure predicted; prompts emergency shutdown and overhaul protocol.
-
-### 🧭 Six Diagnostic Workspaces
-1. **📈 Subsystem Telemetry:** 2×2 live sensor grid (Temperatures, Pressures, Rotor Speeds) with 5-cycle moving average smoothing and raw envelope overlays.
-2. **🎯 AI Prognostics & Degradation Curve:** Neural RUL gauge, Health Index percentage, and observed vs predicted run-to-failure trajectory curve.
-3. **🕸️ Multi-Sensor Fingerprint:** Polar radar chart comparing healthy baseline envelope against current operational wear state across all 15 active channels.
-4. **🏭 Fleet-Wide Health Matrix:** Overview of all 100 monitored turbofans with color-coded status badges and cycle counts.
-5. **🧪 Model Benchmark & NASA Ground Truth:** Empirical accuracy report showing test RMSE, MAE, $R^2$, and side-by-side actual vs predicted bar chart.
-6. **📋 Raw Telemetry Hypertable:** Ingested time-series data table with instant CSV telemetry download.
+### Six Diagnostic Workspaces
+1. **📈 Subsystem Telemetry** — configurable sensor grid with 5-cycle smoothing and raw envelopes; latest readings vs baseline.
+2. **🎯 AI Prognostics & RUL Trajectory** — gauge, normalised RUL (RUL / 125) and predicted vs true RUL at every cycle ≥ 30.
+3. **🕸️ Multi-Sensor Fingerprint** — drift vs baseline as a percentage of the fixed training-set range.
+4. **🏭 Fleet-Wide Health Matrix** — predicted RUL and status for every asset at the scrubbed cycle.
+5. **🧪 Model Benchmark & NASA Ground Truth** — capped/uncapped metrics, all 100 test engines, residuals, early/late counts, training history, baselines and ablations.
+6. **📋 Raw Telemetry Hypertable** — latest 100 records with CSV export.
 
 ---
 
 ## 6. Running, Testing, and Deployment
 
-### Mode A: Local Quickstart (Zero Docker Required)
-The dashboard features an automatic **Hybrid Ingestion Engine**: if Docker is offline, it automatically loads the C-MAPSS dataset and lets you scrub cycles interactively!
+### Mode A: Local Quickstart (no Docker required)
 ```powershell
-cd c:\Users\acer\OneDrive\Desktop\project_215_hcl
+cd C:\Users\acer\OneDrive\Desktop\project_215_hcl
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 .\venv\Scripts\streamlit.exe run src/dashboard.py
 ```
-Open **`http://localhost:8501`**.
-
----
+Open `http://localhost:8501`.
 
 ### Mode B: Full Multi-Container Docker Pipeline
 ```powershell
-# 1. Start TimescaleDB and HiveMQ
 docker compose up -d timescaledb hivemq
-
-# 2. In Terminal A — Start Consumer Gateway
 python src/consumer.py
-
-# 3. In Terminal B — Start IoT Producer
 python src/producer.py --engine 1 --speed 0.2
-
-# 4. In Terminal C — Launch Dashboard
 streamlit run src/dashboard.py
 ```
+`docker compose up --build` starts TimescaleDB, HiveMQ, the consumer, the simulated producer and the dashboard together.
+
+### Mode C: Streamlit Community Cloud (replay front-end)
+* **Live Website:** **[https://industrial-iot-rul.streamlit.app](https://industrial-iot-rul.streamlit.app)**
+* **GitHub Repository:** **[https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance](https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance)**
+* The cloud app replays FD001; it does not connect to a broker or database.
+
+### Testing
+```powershell
+pytest tests -q
+```
+`tests/test_dashboard_smoke.py` uses `streamlit.testing.v1.AppTest` to render every view, the no-trace checkbox combination, and the minimum-cycle / last-engine scrub.
 
 ---
 
-### Mode C: 24/7 Live Cloud Deployment (No Docker Needed)
-* **Live Website URL:** **[https://p215-industrial-rul.streamlit.app](https://p215-industrial-rul.streamlit.app)**
-* **GitHub Repository:** **[https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance](https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance)**
-* Hosted on **Streamlit Community Cloud**, running independently 24/7 without requiring Docker or a local machine to be powered on.
+## 7. Limitations
+
+* FD001 only; FD002/FD004 need operating-condition normalisation.
+* No cycle-to-hour mapping exists in C-MAPSS, so no hours are reported.
+* The public site is a simulation front-end, not a live IoT deployment.
+* Alert thresholds are fixed constants, not derived from a maintenance schedule.
+* Demo credentials are unauthenticated and intended for local use only.

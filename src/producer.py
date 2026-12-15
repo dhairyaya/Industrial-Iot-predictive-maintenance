@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import json
+import uuid
 import argparse
 import datetime
 from pathlib import Path
@@ -20,7 +21,7 @@ MQTT_TOPIC = "factory/engine/telemetry"
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Embedded IoT Telemetry Simulator - NASA C-MAPSS Turbofan Degradation Streamer"
+        description="Simulated IoT Telemetry Publisher - NASA C-MAPSS Turbofan Degradation Streamer"
     )
     parser.add_argument(
         "--engine",
@@ -38,8 +39,9 @@ def parse_args():
         "--dataset",
         type=str,
         default="train_FD001.txt",
-        choices=["train_FD001.txt", "train_FD002.txt", "train_FD003.txt", "train_FD004.txt"],
-        help="C-MAPSS dataset file to stream from (default: train_FD001.txt)."
+        choices=["train_FD001.txt"],
+        help="C-MAPSS dataset file to stream from. Only FD001 is supported: the model, "
+             "scaler and sensor list are FD001-specific (FD002/FD004 have six operating conditions)."
     )
     parser.add_argument(
         "--loop",
@@ -83,7 +85,11 @@ def main():
     else:
         print(f"🏭 Fleet-wide simulation: {df['engine_id'].nunique()} engines ({len(df)} total operational records)")
 
-    client = mqtt.Client(client_id="NASA_Industrial_IoT_Producer")
+    client = mqtt.Client(
+        mqtt.CallbackAPIVersion.VERSION2,
+        client_id="NASA_Industrial_IoT_Producer",
+        protocol=mqtt.MQTTv5,
+    )
     if not connect_mqtt(client, MQTT_HOST, MQTT_PORT):
         print("❌ Could not connect to MQTT broker after multiple attempts. Exiting.")
         sys.exit(1)
@@ -91,7 +97,7 @@ def main():
     client.loop_start()
 
     print("\n" + "=" * 70)
-    print("📡 [EMBEDDED IOT SIMULATOR] Streaming Degradation Telemetry to HiveMQ")
+    print("📡 [SIMULATED IOT PUBLISHER] Streaming Degradation Telemetry to HiveMQ")
     print(f"   • Topic      : {MQTT_TOPIC}")
     print(f"   • Frequency  : 1 cycle per {args.speed}s")
     print(f"   • Continuous : {'Enabled (--loop)' if args.loop else 'Single Run'}")
@@ -99,11 +105,13 @@ def main():
     print("=" * 70 + "\n")
 
     iteration = 1
+    run_id = f"sim-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
     try:
         while True:
             for index, row in df.iterrows():
                 payload = {
                     "time": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                    "run_id": run_id,
                     "engine_id": int(row['engine_id']),
                     "cycle": int(row['cycle']),
                     "setting_1": float(row['setting_1']),

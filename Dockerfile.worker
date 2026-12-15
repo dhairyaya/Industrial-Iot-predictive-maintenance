@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Dockerfile.worker — MQTT producer & TimescaleDB consumer
+# Minimal image: TensorFlow/Streamlit are not needed by the ingestion workers.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM python:3.11-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libpq-dev \
+        gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN grep -E '^(pandas|numpy|psycopg2-binary|paho-mqtt|python-dotenv)==' requirements.txt \
+        > /tmp/worker-requirements.txt \
+    && pip install --no-cache-dir -r /tmp/worker-requirements.txt
+
+COPY . .
+
+ENTRYPOINT ["python"]

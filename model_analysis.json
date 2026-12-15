@@ -1,0 +1,151 @@
+{
+  "baselines": {
+    "lstm": {
+      "capped": {
+        "rmse": 14.28,
+        "mae": 10.72,
+        "r2_score": 0.873,
+        "nasa_score": 388.0
+      },
+      "uncapped": {
+        "rmse": 15.49,
+        "mae": 11.79,
+        "r2_score": 0.8611,
+        "nasa_score": 424.76
+      }
+    },
+    "cnn": {
+      "capped": {
+        "rmse": 21.99,
+        "mae": 15.39,
+        "r2_score": 0.699,
+        "nasa_score": 4499.8
+      },
+      "uncapped": {
+        "rmse": 22.86,
+        "mae": 16.46,
+        "r2_score": 0.6974,
+        "nasa_score": 4538.52
+      }
+    },
+    "random_forest": {
+      "capped": {
+        "rmse": 18.38,
+        "mae": 12.93,
+        "r2_score": 0.7896,
+        "nasa_score": 1154.43
+      },
+      "uncapped": {
+        "rmse": 19.62,
+        "mae": 14.0,
+        "r2_score": 0.7771,
+        "nasa_score": 1222.98
+      }
+    }
+  },
+  "ablations": {
+    "window_length": {
+      "20": {
+        "metrics_capped": {
+          "rmse": 16.84,
+          "mae": 12.3,
+          "r2_score": 0.8235,
+          "nasa_score": 853.71
+        },
+        "metrics_uncapped": {
+          "rmse": 17.7,
+          "mae": 13.37,
+          "r2_score": 0.8185,
+          "nasa_score": 879.77
+        }
+      },
+      "30": {
+        "metrics_capped": {
+          "rmse": 13.77,
+          "mae": 9.94,
+          "r2_score": 0.8818,
+          "nasa_score": 279.58
+        },
+        "metrics_uncapped": {
+          "rmse": 15.1,
+          "mae": 11.01,
+          "r2_score": 0.8679,
+          "nasa_score": 319.8
+        }
+      },
+      "50": {
+        "metrics_capped": {
+          "rmse": 15.84,
+          "mae": 12.32,
+          "r2_score": 0.8438,
+          "nasa_score": 470.74
+        },
+        "metrics_uncapped": {
+          "rmse": 16.87,
+          "mae": 13.39,
+          "r2_score": 0.8351,
+          "nasa_score": 501.79
+        }
+      }
+    },
+    "rul_cap": {
+      "none": {
+        "metrics_capped": {
+          "rmse": 22.65,
+          "mae": 15.38,
+          "r2_score": 0.7028,
+          "nasa_score": 4046.27
+        },
+        "metrics_uncapped": {
+          "rmse": 22.65,
+          "mae": 15.38,
+          "r2_score": 0.7028,
+          "nasa_score": 4046.27
+        }
+      },
+      "100": {
+        "metrics_capped": {
+          "rmse": 9.48,
+          "mae": 6.9,
+          "r2_score": 0.9229,
+          "nasa_score": 115.24
+        },
+        "metrics_uncapped": {
+          "rmse": 19.27,
+          "mae": 13.69,
+          "r2_score": 0.7849,
+          "nasa_score": 509.96
+        }
+      },
+      "125": {
+        "metrics_capped": {
+          "rmse": 13.77,
+          "mae": 9.94,
+          "r2_score": 0.8818,
+          "nasa_score": 279.58
+        },
+        "metrics_uncapped": {
+          "rmse": 15.1,
+          "mae": 11.01,
+          "r2_score": 0.8679,
+          "nasa_score": 319.8
+        }
+      },
+      "150": {
+        "metrics_capped": {
+          "rmse": 22.55,
+          "mae": 16.16,
+          "r2_score": 0.7054,
+          "nasa_score": 2539.39
+        },
+        "metrics_uncapped": {
+          "rmse": 22.55,
+          "mae": 16.16,
+          "r2_score": 0.7054,
+          "nasa_score": 2539.39
+        }
+      }
+    }
+  },
+  "note": "Metrics use the corrected NASA score and are reported for capped and uncapped truth. Analysis arms were trained with a 40-epoch budget."
+}

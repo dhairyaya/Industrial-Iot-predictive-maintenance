@@ -2,7 +2,7 @@
 # Dockerfile — Streamlit Dashboard
 # Builds the RUL Prediction dashboard as a containerised service.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM python:3.11-slim
+FROM python:3.11-slim-bookworm
 
 # System deps needed by psycopg2 and TensorFlow
 RUN apt-get update && apt-get install -y --no-install-recommends \

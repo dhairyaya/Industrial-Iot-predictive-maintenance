@@ -11,17 +11,23 @@ services:
 
   # ── 1. HiveMQ MQTT Broker ────────────────────────────────────────────────────
   hivemq:
-    image: hivemq/hivemq-ce:latest
+    image: hivemq/hivemq-ce:2024.9
     container_name: mqtt_broker
     ports:
       - "1883:1883"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/1883' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - rul_network
 
   # ── 2. TimescaleDB (time-series PostgreSQL) ───────────────────────────────────
   timescaledb:
-    image: timescale/timescaledb:latest-pg14
+    image: timescale/timescaledb:2.17.2-pg14
     container_name: time_series_db
     environment:
       POSTGRES_USER: ${DB_USER:-admin}
@@ -33,10 +39,58 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-admin} -d ${DB_NAME:-predictive_maintenance}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     networks:
       - rul_network
 
-  # ── 3. Streamlit Dashboard ────────────────────────────────────────────────────
+  # ── 3. MQTT -> TimescaleDB ingestion consumer ────────────────────────────────
+  consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: telemetry_consumer
+    command: ["python", "src/consumer.py"]
+    environment:
+      - DB_HOST=timescaledb
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME:-predictive_maintenance}
+      - DB_USER=${DB_USER:-admin}
+      - DB_PASSWORD=${DB_PASSWORD:-adminpassword}
+      - MQTT_HOST=hivemq
+      - MQTT_PORT=1883
+      - APP_ENV=${APP_ENV:-demo}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      hivemq:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - rul_network
+
+  # ── 4. Simulated sensor publisher (real embedded hardware is not involved) ──
+  producer:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: telemetry_producer
+    command: ["python", "src/producer.py", "--speed", "0.5", "--loop"]
+    environment:
+      - MQTT_HOST=hivemq
+      - MQTT_PORT=1883
+    depends_on:
+      hivemq:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - rul_network
+
+  # ── 5. Streamlit Dashboard ────────────────────────────────────────────────────
   streamlit:
     build: .
     container_name: streamlit_dashboard
@@ -52,8 +106,10 @@ services:
       - MQTT_HOST=hivemq
       - MQTT_PORT=1883
     depends_on:
-      - timescaledb
-      - hivemq
+      timescaledb:
+        condition: service_healthy
+      hivemq:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - rul_network

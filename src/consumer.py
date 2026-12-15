@@ -18,6 +18,14 @@ DB_NAME     = os.getenv("DB_NAME", "predictive_maintenance")
 DB_USER     = os.getenv("DB_USER", "admin")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "adminpassword")
 
+# Vulnerable defaults are acceptable for the local demo only. Outside local
+# mode, refuse to start with an unset/weak password (P2-12).
+APP_ENV = os.getenv("APP_ENV", "local").lower()
+if APP_ENV not in ("local", "dev", "demo") and DB_PASSWORD in ("", "adminpassword"):
+    raise SystemExit(
+        "⛔ Refusing to start: DB_PASSWORD is unset or uses the demo default while APP_ENV=%s." % APP_ENV
+    )
+
 # ── MQTT config ──────────────────────────────────────────────────────────────
 MQTT_HOST  = os.getenv("MQTT_HOST", "localhost")
 MQTT_PORT  = int(os.getenv("MQTT_PORT", "1883"))
@@ -44,12 +52,12 @@ def get_db_connection(max_retries=10, retry_delay=3):
                 time.sleep(retry_delay)
     return None
 
-def on_connect(client, userdata, flags, rc):
-    if rc == 0:
+def on_connect(client, userdata, flags, reason_code, properties=None):
+    if reason_code == 0:
         print(f"📡 Subscribed to MQTT topic: '{MQTT_TOPIC}'")
         client.subscribe(MQTT_TOPIC, qos=1)
     else:
-        print(f"❌ Failed to connect to MQTT broker with result code {rc}")
+        print(f"❌ Failed to connect to MQTT broker with result code {reason_code}")
 
 stats = {"total_ingested": 0, "errors": 0}
 
@@ -67,15 +75,16 @@ def on_message(client, userdata, msg):
         payload = json.loads(msg.payload.decode('utf-8'))
 
         insert_query = """
-            INSERT INTO engine_telemetry 
-            (time, engine_id, cycle, setting_1, setting_2, setting_3, sensor_readings)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT DO NOTHING;
+            INSERT INTO engine_telemetry
+            (time, run_id, engine_id, cycle, setting_1, setting_2, setting_3, sensor_readings)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (engine_id, cycle, time) DO NOTHING;
         """
 
         with conn.cursor() as cursor:
             cursor.execute(insert_query, (
                 payload['time'],
+                payload.get('run_id', 'default'),
                 payload['engine_id'],
                 payload['cycle'],
                 payload['setting_1'],
@@ -103,7 +112,12 @@ def main():
         print("❌ Could not connect to TimescaleDB. Exiting.")
         sys.exit(1)
 
-    client = mqtt.Client(client_id="NASA_Sensor_Ingestion_Consumer", userdata={"conn": conn})
+    client = mqtt.Client(
+        mqtt.CallbackAPIVersion.VERSION2,
+        client_id="NASA_Sensor_Ingestion_Consumer",
+        userdata={"conn": conn},
+        protocol=mqtt.MQTTv5,
+    )
     client.on_connect = on_connect
     client.on_message = on_message
 
