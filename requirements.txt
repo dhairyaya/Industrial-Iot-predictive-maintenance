@@ -1,7 +1,8 @@
-# Exact versions pinned from the verified local environment (P2-11).
-# Python 3.11+; the deployed app was tested on Python 3.13 / TensorFlow 2.21.
-# On Linux/Streamlit Cloud, `tensorflow-cpu==2.21.0` can replace `tensorflow`
-# to reduce the install size — it produces the same CPU results.
+# Pinned versions from the verified local environment (P2-11).
+# Python 3.11+; local venv Python 3.13 runs TensorFlow 2.21, while
+# Python 3.14 (Streamlit Community Cloud) needs TensorFlow 2.22 (cp314 wheels).
+# On Linux, `tensorflow-cpu>=2.21.0,<2.23.0` can replace `tensorflow`
+# to reduce the install size - it produces the same CPU results.
 
 # Core Streamlit Dashboard
 streamlit==1.64.0
@@ -12,7 +13,7 @@ pandas==3.0.6
 numpy==2.5.3
 scikit-learn==1.9.1
 joblib==1.6.0
-tensorflow==2.21.0
+tensorflow>=2.21.0,<2.23.0
 
 # Database Client
 psycopg2-binary==2.9.13
