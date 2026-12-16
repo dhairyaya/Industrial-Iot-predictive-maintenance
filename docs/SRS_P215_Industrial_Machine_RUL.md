@@ -355,6 +355,8 @@ Evaluated against 100 blind test turbofan engines in `test_FD001.txt` against `R
 
 The reported score uses `d = predicted − actual`, with early predictions (`d < 0`) penalised by `exp(−d/13) − 1` and late predictions (`d > 0`) by `exp(d/10) − 1`. Reproducibility: 5 seeds (42–46): RMSE 15.07 ± 2.06 cycles, MAE 10.53 ± 1.32 cycles, R² 0.86 ± 0.04, NASA 488.77 ± 261.42 (capped truth)
 
+The plain-LSTM, 1D-CNN and Random-Forest baselines and the window-length / RUL-cap ablations are single runs (seed 0, 40-epoch budget, no all-engine refit). Seed variance (~2.1 RMSE cycles standard deviation) is as large as most of the gaps between arms, so those comparisons are indicative, not statistically separated. The dashboard reports ablation results on uncapped truth only.
+
 ---
 
 ## 9. Error Handling, Validation & Fallback

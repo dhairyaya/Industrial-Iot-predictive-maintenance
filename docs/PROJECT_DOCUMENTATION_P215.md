@@ -139,6 +139,8 @@ Dense (32, ReLU) → Dense (16, ReLU) → Dense (1, Linear)
 * Loss/validation loss per epoch is written to `training_history.json`.
 * `--seeds N` trains N seeds and reports mean ± std; `--analysis` adds plain-LSTM, 1D-CNN and Random-Forest baselines plus window-length and RUL-cap ablations.
 
+**Baselines & ablations limitation:** the baselines and ablation arms are **single runs** (seed 0, 40-epoch budget, no all-engine refit), not 5-seed repeats. Seed variance is about ±2 RMSE cycles (5-seed std), as large as most gaps between arms; the dashboard therefore shows them on uncapped truth only and flags them as single runs. The deployed model is seed 42, refit on all 100 training engines.
+
 ### Official Test Set Benchmark (`test_FD001.txt` + `RUL_FD001.txt`)
 
 | Metric | Capped truth (≤125) | Uncapped truth |

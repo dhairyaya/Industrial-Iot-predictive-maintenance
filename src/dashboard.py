@@ -667,9 +667,8 @@ if simulated_max_cycle is not None:
 current_cycle = int(df["cycle"].max())
 total_records = len(df)
 has_truth = "true_rul" in df.columns
-true_rul_now = None
-if has_truth and not df.empty:
-    true_rul_now = int(df["true_rul"].iloc[-1])
+true_rul_raw = int(df["true_rul"].iloc[-1]) if has_truth and not df.empty else None
+true_rul_now = min(true_rul_raw, RUL_CAP) if true_rul_raw is not None else None
 
 rul_val = rul_at_cycle(replay_set, selected_engine, current_cycle, st.session_state.data_epoch)
 rul_status, rul_color, rul_icon, rul_desc = classify(rul_val)
@@ -721,7 +720,7 @@ if rul_val is not None and rul_status in ("CRITICAL", "WARNING"):
         )
         heading = f"🚨 CRITICAL MAINTENANCE ALARM: MACHINERY UNIT #{selected_engine:02d}"
         body = (
-            f"Prognostics model predicts critical failure threshold breach within <b>{rul_val} operational cycles</b>. "
+            f"Prognostics model predicts critical failure threshold breach within <b>{float(rul_val):.1f} operational cycles</b>. "
             "Trigger emergency overhaul protocol and schedule immediate component replacement."
         )
     else:
@@ -734,7 +733,7 @@ if rul_val is not None and rul_status in ("CRITICAL", "WARNING"):
         )
         heading = f"⚠️ EARLY MAINTENANCE ADVISORY: MACHINERY UNIT #{selected_engine:02d}"
         body = (
-            f"Sensor degradation signatures accelerating. Remaining Useful Life estimated at <b>{rul_val} cycles</b>. "
+            f"Sensor degradation signatures accelerating. Remaining Useful Life estimated at <b>{float(rul_val):.1f} cycles</b>. "
             "Order spare assemblies and schedule planned maintenance downtime."
         )
     st.markdown(
@@ -756,10 +755,15 @@ if rul_val is not None and rul_status in ("CRITICAL", "WARNING"):
 # ---------------------------------------------------------
 # 10. EXECUTIVE KPI ROW (responsive grid, P3-4)
 # ---------------------------------------------------------
-rul_display = f"{rul_val} CYC" if rul_val is not None else "BUFFERING"
+rul_display = f"{float(rul_val):.1f} CYC" if rul_val is not None else "BUFFERING"
 norm_display = f"{normalised_rul:.1f}%" if normalised_rul is not None else "—"
 true_display = f"{true_rul_now} CYC" if true_rul_now is not None else "—"
-true_sub = "Dataset label, capped in training" if true_rul_now is not None else "Not available from live DB"
+if true_rul_now is not None:
+    true_sub = f"Dataset label, capped at {RUL_CAP}"
+    if true_rul_raw is not None and true_rul_raw > RUL_CAP:
+        true_sub += f" (uncapped {true_rul_raw})"
+else:
+    true_sub = "Not available from live DB"
 
 st.markdown(
     f"""
@@ -907,7 +911,13 @@ if nav_view == "📈 Subsystem Telemetry":
                                 )
                             )
                         if smooth_trend or show_raw_band:
-                            figure.update_layout(BASE_CHART_LAYOUT, height=240, yaxis_title=SENSOR_MAPPING[sensor])
+                            figure.update_layout(
+                                BASE_CHART_LAYOUT,
+                                height=255,
+                                showlegend=True,
+                                legend=dict(orientation="h", x=0, y=1.1, xanchor="left", yanchor="bottom", font=dict(size=11)),
+                                margin=dict(l=50, r=15, t=28, b=40),
+                            )
                             st.plotly_chart(figure, width="stretch", config=PLOT_CONFIG, key=f"telemetry_{sensor}")
 
     elif telemetry_view == "Individual Sensor Focus":
@@ -934,7 +944,13 @@ if nav_view == "📈 Subsystem Telemetry":
                     go.Scatter(x=df["cycle"], y=focus_smooth, name="Smoothed", line=dict(color="#38bdf8", width=3))
                 )
             if smooth_trend or show_raw_band:
-                figure_focus.update_layout(BASE_CHART_LAYOUT, height=360, yaxis_title=sensor_label, showlegend=True)
+                figure_focus.update_layout(
+                    BASE_CHART_LAYOUT,
+                    height=380,
+                    showlegend=True,
+                    legend=dict(orientation="h", x=0, y=1.08, xanchor="left", yanchor="bottom", font=dict(size=11)),
+                    margin=dict(l=50, r=15, t=28, b=40),
+                )
                 st.plotly_chart(figure_focus, width="stretch", config=PLOT_CONFIG, key="telemetry_individual")
 
     else:
@@ -963,9 +979,9 @@ elif nav_view == "🎯 AI Prognostics & RUL Trajectory":
             figure_gauge = go.Figure(
                 go.Indicator(
                     mode="gauge+number",
-                    value=gauge_val,
+                    value=round(float(gauge_val), 1),
                     domain={"x": [0, 1], "y": [0, 1]},
-                    number={"suffix": " CYC", "font": {"color": rul_color, "family": "JetBrains Mono", "size": 32}},
+                    number={"valueformat": ".1f", "suffix": " CYC", "font": {"color": rul_color, "family": "JetBrains Mono", "size": 32}},
                     gauge={
                         "axis": {"range": [0, 130], "tickwidth": 1, "tickcolor": "#475569"},
                         "bar": {"color": rul_color, "thickness": 0.28},
@@ -1037,6 +1053,7 @@ elif nav_view == "🎯 AI Prognostics & RUL Trajectory":
                     BASE_CHART_LAYOUT,
                     height=300,
                     yaxis_title="Remaining Useful Life (cycles)",
+                    yaxis_range=[0, 130],
                     showlegend=True,
                 )
                 st.plotly_chart(figure_curve, width="stretch", config=PLOT_CONFIG, key="rul_trajectory")
@@ -1084,17 +1101,35 @@ elif nav_view == "🕸️ Multi-Sensor Fingerprint":
                 )
             )
             figure_radar.update_layout(
-                polar=dict(radialaxis=dict(visible=True, range=[-1, 1], gridcolor="rgba(255,255,255,0.08)")),
+                polar=dict(
+                    bgcolor="rgba(11, 15, 25, 0.7)",
+                    radialaxis=dict(
+                        visible=True,
+                        range=[-1, 1],
+                        tickvals=[-1, -0.5, 0, 0.5, 1],
+                        ticktext=["−100%", "−50%", "0%", "50%", "100%"],
+                        tickfont=dict(color="#cbd5e1", size=11),
+                        title=dict(text="Drift vs baseline<br>(% of training range)", font=dict(color="#cbd5e1", size=11)),
+                        gridcolor="rgba(255,255,255,0.12)",
+                        linecolor="rgba(255,255,255,0.2)",
+                    ),
+                    angularaxis=dict(
+                        tickfont=dict(color="#cbd5e1", size=12),
+                        gridcolor="rgba(255,255,255,0.12)",
+                        linecolor="rgba(255,255,255,0.2)",
+                    ),
+                ),
                 paper_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#94a3b8", size=11),
-                height=380,
+                font=dict(color="#cbd5e1", size=11),
+                height=420,
                 showlegend=True,
-                margin=dict(l=40, r=40, t=20, b=20),
+                legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.08, yanchor="top", font=dict(size=11)),
+                margin=dict(l=110, r=80, t=30, b=60),
             )
             st.plotly_chart(figure_radar, width="stretch", config=PLOT_CONFIG, key="radar_drift")
             st.caption(
-                f"Drift = (current − baseline) as % of the fixed training-set min–max range. "
-                f"Baseline = first {BASELINE_CYCLES} cycles."
+                f"Radius = (current − baseline) as % of the fixed training-set min–max range, clipped to ±100%. "
+                f"The centre (0%) is the baseline from the first {BASELINE_CYCLES} cycles."
             )
 
     with rad_col2:
@@ -1143,7 +1178,15 @@ elif nav_view == "🏭 Fleet-Wide Health Matrix":
             )
 
     fleet_display = pd.DataFrame(fleet_rows)
-    st.dataframe(fleet_display, width="stretch", hide_index=True, height=420)
+    st.dataframe(
+        fleet_display,
+        width="stretch",
+        hide_index=True,
+        height=420,
+        column_config={
+            "Predicted RUL (cycles)": st.column_config.NumberColumn(format="%.1f"),
+        },
+    )
 
     fcol1, fcol2, fcol3, fcol4 = st.columns(4)
     fcol1.metric("Monitored assets", len(fleet_df))
@@ -1180,7 +1223,10 @@ elif nav_view == "🧪 Model Benchmark & NASA Ground Truth":
         }
         uncapped = metrics.get("metrics_uncapped")
 
-        st.markdown("###### Capped ground truth (RUL ≤ 125, training label)")
+        primary_seed = metrics.get("primary_seed", 42)
+        deployed_label = f"Deployed model (seed {primary_seed})"
+
+        st.markdown(f"###### {deployed_label} — capped ground truth (RUL ≤ {RUL_CAP}, training label)")
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Test RMSE", f"{capped['rmse']} cycles", help="Root mean squared error on 100 test engines.")
         m2.metric("Mean Absolute Error", f"{capped['mae']} cycles")
@@ -1188,7 +1234,7 @@ elif nav_view == "🧪 Model Benchmark & NASA Ground Truth":
         m4.metric("NASA Asymmetric Score", f"{capped['nasa_score']}", help="Corrected Saxena et al. (2008) score; late predictions penalised harder.")
 
         if uncapped:
-            st.markdown("###### Uncapped ground truth (original RUL labels)")
+            st.markdown(f"###### {deployed_label} — uncapped ground truth (original RUL labels)")
             u1, u2, u3, u4 = st.columns(4)
             u1.metric("Test RMSE", f"{uncapped['rmse']} cycles")
             u2.metric("Mean Absolute Error", f"{uncapped['mae']} cycles")
@@ -1197,16 +1243,14 @@ elif nav_view == "🧪 Model Benchmark & NASA Ground Truth":
 
         seed_summary = metrics.get("seed_summary", {})
         if seed_summary and seed_summary.get("n_seeds", 1) > 1:
-            st.markdown(
-                f"###### Reproducibility — {seed_summary['n_seeds']} seeds (mean ± std)"
-            )
+            n_seeds = seed_summary["n_seeds"]
+            st.markdown(f"###### {n_seeds}-seed check — capped ground truth (mean ± std)")
             sc = seed_summary["metrics_capped"]
-            st.markdown(
-                f"Capped RMSE **{sc['rmse']['mean']} ± {sc['rmse']['std']}**, "
-                f"MAE **{sc['mae']['mean']} ± {sc['mae']['std']}**, "
-                f"R² **{sc['r2_score']['mean']} ± {sc['r2_score']['std']}**, "
-                f"NASA **{sc['nasa_score']['mean']} ± {sc['nasa_score']['std']}**."
-            )
+            s1, s2, s3, s4 = st.columns(4)
+            s1.metric("Test RMSE", f"{sc['rmse']['mean']} ± {sc['rmse']['std']} cycles", help="Across all training seeds.")
+            s2.metric("Mean Absolute Error", f"{sc['mae']['mean']} ± {sc['mae']['std']} cycles")
+            s3.metric("R² Score", f"{sc['r2_score']['mean']} ± {sc['r2_score']['std']}")
+            s4.metric("NASA Asymmetric Score", f"{sc['nasa_score']['mean']} ± {sc['nasa_score']['std']}")
 
         st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
 
@@ -1322,44 +1366,85 @@ elif nav_view == "🧪 Model Benchmark & NASA Ground Truth":
         if analysis_file.exists():
             with open(analysis_file, "r") as handle:
                 analysis = json.load(handle)
-            with st.expander("Baselines & ablations (capped-truth RMSE)"):
+            with st.expander("Baselines & ablations (uncapped-truth RMSE, single runs)"):
                 baseline_rows = []
                 for name, values in analysis.get("baselines", {}).items():
+                    scores = values.get("uncapped") or values["capped"]
                     baseline_rows.append(
-                        {"Model": name, "RMSE": values["capped"]["rmse"], "MAE": values["capped"]["mae"], "R²": values["capped"]["r2_score"]}
+                        {"Model": f"{name} (single run)", "RMSE": scores["rmse"], "MAE": scores["mae"], "R²": scores["r2_score"]}
                     )
-                baseline_rows.append({"Model": "bidirectional LSTM", "RMSE": capped["rmse"], "MAE": capped["mae"], "R²": capped["r2_score"]})
-                st.markdown("**Baselines**")
+                if uncapped:
+                    baseline_rows.append(
+                        {
+                            "Model": f"deployed BiLSTM (seed {primary_seed}, refit)",
+                            "RMSE": uncapped["rmse"],
+                            "MAE": uncapped["mae"],
+                            "R²": uncapped["r2_score"],
+                        }
+                    )
+                else:
+                    baseline_rows.append(
+                        {"Model": f"deployed BiLSTM (seed {primary_seed}, refit)", "RMSE": capped["rmse"], "MAE": capped["mae"], "R²": capped["r2_score"]}
+                    )
+                st.markdown("**Baselines (uncapped truth)**")
                 st.dataframe(pd.DataFrame(baseline_rows), width="stretch", hide_index=True)
-                st.markdown("**Window length**")
+                st.markdown("**Window length (uncapped truth)**")
                 st.dataframe(
                     pd.DataFrame(
                         [
-                            {"Window": key, "RMSE": value["metrics_capped"]["rmse"], "MAE": value["metrics_capped"]["mae"]}
+                            {
+                                "Window": key,
+                                "RMSE (uncapped truth)": value["metrics_uncapped"]["rmse"],
+                                "MAE (uncapped truth)": value["metrics_uncapped"]["mae"],
+                                "R² (uncapped truth)": value["metrics_uncapped"]["r2_score"],
+                            }
                             for key, value in analysis.get("ablations", {}).get("window_length", {}).items()
                         ]
                     ),
                     width="stretch",
                     hide_index=True,
                 )
-                st.markdown("**RUL cap**")
+                st.markdown("**RUL cap (uncapped truth only — capped columns are not comparable across caps)**")
                 st.dataframe(
                     pd.DataFrame(
                         [
-                            {"Cap": key, "RMSE (capped truth)": value["metrics_capped"]["rmse"], "RMSE (uncapped truth)": value["metrics_uncapped"]["rmse"]}
+                            {
+                                "Cap": key,
+                                "RMSE (uncapped truth)": value["metrics_uncapped"]["rmse"],
+                                "MAE (uncapped truth)": value["metrics_uncapped"]["mae"],
+                                "R² (uncapped truth)": value["metrics_uncapped"]["r2_score"],
+                            }
                             for key, value in analysis.get("ablations", {}).get("rul_cap", {}).items()
                         ]
                     ),
                     width="stretch",
                     hide_index=True,
                 )
+                seed_unc = (seed_summary.get("metrics_uncapped") or {}).get("rmse", {}) if seed_summary else {}
+                if seed_unc.get("std"):
+                    noise_text = f"about {seed_unc['std']:.1f} RMSE"
+                else:
+                    noise_text = "about 2 RMSE"
+                st.caption(
+                    f"Baselines and ablation arms are single runs (seed 0, 40-epoch budget, no all-engine refit) "
+                    f"and everything here is scored against uncapped truth. The 5-seed RMSE standard deviation is "
+                    f"{noise_text}, so most gaps between arms are within seed noise. The window-30 arm differs from "
+                    f"the deployed model (seed {primary_seed}, refit on all 100 training engines) for the same reason."
+                )
 
 # --- VIEW 6: RAW TELEMETRY HYPERTABLE ---
 elif nav_view == "📋 Raw Telemetry Hypertable":
     df_display = df.copy()
+    inactive_sensors = [
+        f"s{i}" for i in range(1, 22)
+        if f"s{i}" not in ACTIVE_SENSORS and f"s{i}" in df_display.columns
+    ]
+    if inactive_sensors:
+        df_display = df_display.drop(columns=inactive_sensors)
     rename_dict = {col: SENSOR_MAPPING[col] for col in ACTIVE_SENSORS if col in df_display.columns}
     rename_dict.update(
         {
+            "engine_id": "Engine ID",
             "time": "Timestamp (UTC)",
             "cycle": "Operating Cycle",
             "setting_1": "Altitude Setting",
@@ -1373,10 +1458,16 @@ elif nav_view == "📋 Raw Telemetry Hypertable":
     if not is_live_db and "Timestamp (UTC)" in df_display.columns:
         df_display = df_display.drop(columns=["Timestamp (UTC)"])
 
+    total_display_rows = len(df_display)
+    if total_display_rows <= 100:
+        rows_note = f"all {total_display_rows} rows"
+    else:
+        rows_note = f"showing last 100 of {total_display_rows} rows"
+
     rcol1, rcol2 = st.columns([3, 1])
     with rcol1:
         st.markdown(
-            f"##### 🗄️ Ingested records — Unit #{selected_engine:02d} (showing last 100 of {len(df)} rows)"
+            f"##### 🗄️ Ingested records — Unit #{selected_engine:02d} ({rows_note})"
         )
     with rcol2:
         csv = df_display.to_csv(index=False).encode("utf-8")
@@ -1388,6 +1479,8 @@ elif nav_view == "📋 Raw Telemetry Hypertable":
             width="stretch",
         )
 
+    # Space so the dataframe hover toolbar does not cover the export button.
+    st.markdown("<div style='height: 44px;'></div>", unsafe_allow_html=True)
     st.dataframe(
         df_display.tail(100).sort_values(by="Operating Cycle", ascending=False),
         width="stretch",
