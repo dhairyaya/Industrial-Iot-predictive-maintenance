@@ -1085,7 +1085,7 @@ elif nav_view == "🕸️ Multi-Sensor Fingerprint":
                     r=np.zeros(len(labels)),
                     theta=labels,
                     fill="toself",
-                    name="Baseline healthy state",
+                    name="Baseline healthy state (0%)",
                     line=dict(color="#10b981", width=1.5),
                     fillcolor="rgba(16, 185, 129, 0.1)",
                 )
@@ -1109,7 +1109,7 @@ elif nav_view == "🕸️ Multi-Sensor Fingerprint":
                         tickvals=[-1, -0.5, 0, 0.5, 1],
                         ticktext=["−100%", "−50%", "0%", "50%", "100%"],
                         tickfont=dict(color="#cbd5e1", size=11),
-                        title=dict(text="Drift vs baseline<br>(% of training range)", font=dict(color="#cbd5e1", size=11)),
+                        tickangle=0,
                         gridcolor="rgba(255,255,255,0.12)",
                         linecolor="rgba(255,255,255,0.2)",
                     ),
@@ -1128,8 +1128,9 @@ elif nav_view == "🕸️ Multi-Sensor Fingerprint":
             )
             st.plotly_chart(figure_radar, width="stretch", config=PLOT_CONFIG, key="radar_drift")
             st.caption(
-                f"Radius = (current − baseline) as % of the fixed training-set min–max range, clipped to ±100%. "
-                f"The centre (0%) is the baseline from the first {BASELINE_CYCLES} cycles."
+                f"Radius = (current − baseline) drift as % of the fixed training-set min–max range, clipped to ±100%. "
+                f"Radial rings run from −100% at the centre to +100% at the rim, so the green baseline "
+                f"(first {BASELINE_CYCLES} cycles) sits on the 0% ring and the red polygon shows current drift."
             )
 
     with rad_col2:
