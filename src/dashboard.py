@@ -1248,8 +1248,8 @@ elif nav_view == "🧪 Model Benchmark & NASA Ground Truth":
             st.markdown(f"###### {n_seeds}-seed check — capped ground truth (mean ± std)")
             sc = seed_summary["metrics_capped"]
             s1, s2, s3, s4 = st.columns(4)
-            s1.metric("Test RMSE", f"{sc['rmse']['mean']} ± {sc['rmse']['std']} cycles", help="Across all training seeds.")
-            s2.metric("Mean Absolute Error", f"{sc['mae']['mean']} ± {sc['mae']['std']} cycles")
+            s1.metric("Test RMSE (cycles)", f"{sc['rmse']['mean']} ± {sc['rmse']['std']}", help="Across all training seeds.")
+            s2.metric("Mean Absolute Error (cycles)", f"{sc['mae']['mean']} ± {sc['mae']['std']}")
             s3.metric("R² Score", f"{sc['r2_score']['mean']} ± {sc['r2_score']['std']}")
             s4.metric("NASA Asymmetric Score", f"{sc['nasa_score']['mean']} ± {sc['nasa_score']['std']}")
 

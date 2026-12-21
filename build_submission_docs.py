@@ -43,8 +43,46 @@ if SEEDS.get("n_seeds", 1) > 1:
         f"R² {SC['r2_score']['mean']} ± {SC['r2_score']['std']}, "
         f"NASA {SC['nasa_score']['mean']} ± {SC['nasa_score']['std']}"
     )
+    SEED_CHECK_LINE = (
+        f"RMSE {SC['rmse']['mean']} ± {SC['rmse']['std']}, "
+        f"MAE {SC['mae']['mean']} ± {SC['mae']['std']}, "
+        f"R² {SC['r2_score']['mean']} ± {SC['r2_score']['std']}, "
+        f"NASA {SC['nasa_score']['mean']} ± {SC['nasa_score']['std']}"
+    )
 else:
     SEED_LINE = "single seed (42)"
+    SEED_CHECK_LINE = "single seed (42)"
+
+ANALYSIS = json.loads((BASE_DIR / "model_analysis.json").read_text(encoding="utf-8"))
+BASELINES = ANALYSIS.get("baselines", {})
+ABLATIONS = ANALYSIS.get("ablations", {})
+SEED_RMSE_STD = f"{SEEDS['metrics_capped']['rmse']['std']:.2f}" if SEEDS.get("n_seeds", 1) > 1 else "2.1"
+
+# Baseline and ablation arms are single runs. Only uncapped RMSE is comparable
+# across the RUL-cap arms: each arm clips the truth at its own cap.
+BASELINE_LABELS = [("lstm", "Plain LSTM baseline"), ("cnn", "1D-CNN baseline"), ("random_forest", "Random Forest baseline")]
+ANALYSIS_ROWS = []
+for key, label in BASELINE_LABELS:
+    arm = BASELINES.get(key, {}).get("uncapped")
+    if arm:
+        ANALYSIS_ROWS.append((label, f"{arm['rmse']:.2f}"))
+for window in sorted(ABLATIONS.get("window_length", {}), key=int):
+    arm = ABLATIONS["window_length"][window].get("metrics_uncapped")
+    if arm:
+        ANALYSIS_ROWS.append((f"BiLSTM, window length {window}", f"{arm['rmse']:.2f}"))
+for cap in ("100", "125", "150", "none"):
+    arm = ABLATIONS.get("rul_cap", {}).get(cap, {}).get("metrics_uncapped")
+    if arm:
+        label = "BiLSTM, no RUL cap" if cap == "none" else f"BiLSTM, RUL cap {cap}"
+        ANALYSIS_ROWS.append((label, f"{arm['rmse']:.2f}"))
+
+ANALYSIS_CAVEAT = (
+    "Baselines and ablation arms are single runs (seed 0, 40-epoch budget, no all-engine refit) and are scored on "
+    "uncapped truth. The RUL-cap arms are compared on uncapped RMSE only, because each arm clips the truth at its "
+    f"own cap, so their capped columns are not comparable. The 5-seed RMSE standard deviation is {SEED_RMSE_STD} cycles "
+    "(about ±2 cycles), as large as most of the gaps between arms, so these comparisons are indicative rather than "
+    "statistically separated. The deployed BiLSTM is a separate run: seed 42, refit on all 100 training engines."
+)
 
 LIVE_URL = "https://industrial-iot-rul.streamlit.app"
 GITHUB_URL = "https://github.com/dhairyaya/Industrial-Iot-predictive-maintenance"
@@ -291,6 +329,25 @@ def generate_project_doc_pdf(filename="Project_P215_Technical_Documentation.pdf"
         ('BOTTOMPADDING', (0,0), (-1,-1), 4),
     ]))
     story.append(t_bench)
+    story.append(Spacer(1, 8))
+    story.append(Paragraph(
+        f"<b>Reproducibility:</b> the deployed model is seed 42, refit on all 100 training engines. "
+        f"5-seed check: {SEED_CHECK_LINE}.", body_style
+    ))
+
+    story.append(Paragraph("3a. Baselines &amp; Ablations (uncapped-truth RMSE)", h2_style))
+    analysis_data = [[Paragraph("ANALYSIS ARM (SINGLE RUN)", table_head), Paragraph("UNCAPPED RMSE (CYCLES)", table_head)]]
+    for arm, rmse in ANALYSIS_ROWS:
+        analysis_data.append([Paragraph(arm, table_text), Paragraph(rmse, table_text)])
+    t_analysis = Table(analysis_data, colWidths=[344, 160])
+    t_analysis.setStyle(TableStyle([
+        ('BACKGROUND', (0,0), (-1,0), colors.HexColor("#0f172a")),
+        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor("#cbd5e1")),
+        ('ROWBACKGROUNDS', (0,1), (-1,-1), [colors.white, colors.HexColor("#f8fafc")]),
+        ('TOPPADDING', (0,0), (-1,-1), 3),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+    ]))
+    story.append(KeepTogether([t_analysis, Spacer(1, 6), Paragraph(ANALYSIS_CAVEAT, body_style)]))
     story.append(Spacer(1, 14))
 
     # Section 4
@@ -454,6 +511,11 @@ def generate_srs_pdf(filename="Project_P215_SRS_Document.pdf"):
         ('BOTTOMPADDING', (0,0), (-1,-1), 3),
     ]))
     story.append(t_nfr)
+    story.append(Spacer(1, 6))
+    story.append(Paragraph(
+        f"<b>Reproducibility &amp; analysis caveat:</b> deployed model is seed 42, refit on all 100 training engines; "
+        f"{SEED_LINE}. {ANALYSIS_CAVEAT}", body_style
+    ))
     story.append(Spacer(1, 10))
 
     # Section 5: Verification & Deployment
@@ -628,6 +690,25 @@ def generate_word_document(filename="Project_P215_Technical_Documentation.docx")
 
     doc.add_paragraph()
 
+    doc.add_paragraph(
+        "Reproducibility: the deployed model is seed 42, refit on all 100 training engines. "
+        f"5-seed check: {SEED_CHECK_LINE}."
+    )
+    doc.add_heading("3a. Baselines & Ablations (uncapped-truth RMSE)", level=2)
+    t_analysis = doc.add_table(rows=1, cols=2)
+    t_analysis.alignment = WD_TABLE_ALIGNMENT.CENTER
+    h_a = t_analysis.rows[0].cells
+    h_a[0].paragraphs[0].add_run("ANALYSIS ARM (SINGLE RUN)").bold = True
+    h_a[1].paragraphs[0].add_run("UNCAPPED RMSE (CYCLES)").bold = True
+    for c in h_a:
+        set_cell_background(c, "0F172A")
+        c.paragraphs[0].runs[0].font.color.rgb = RGBColor(255, 255, 255)
+    for arm, rmse in ANALYSIS_ROWS:
+        row = t_analysis.add_row().cells
+        row[0].paragraphs[0].add_run(arm)
+        row[1].paragraphs[0].add_run(rmse)
+    doc.add_paragraph(ANALYSIS_CAVEAT)
+
     # Section 4
     doc.add_heading("4. Early Maintenance Warning Classification", level=1)
     doc.add_paragraph(
@@ -760,11 +841,12 @@ def generate_srs_word_document(filename="Project_P215_SRS_Document.docx"):
     doc.add_heading("3. Non-Functional Requirements & Test Set Verification", level=1)
     doc.add_paragraph(
         "• Model Accuracy: Evaluated against official NASA test set (test_FD001.txt + RUL_FD001.txt): capped RMSE = {rmse} cycles, MAE = {mae} cycles, R² = {r2}, NASA Score = {nasa}; uncapped RMSE = {rmse_u} cycles, NASA Score = {nasa_u}.\n"
-        "• Reproducibility: {seed_line}.\n"
+        "• Reproducibility: {seed_line}. {analysis_caveat}\n"
         "• Inference Latency: < 50ms per 30-cycle window evaluation on commodity CPU.\n"
         "• Availability: The public Streamlit demo replays NASA C-MAPSS FD001 offline; the MQTT -> TimescaleDB pipeline is a separately tested local deployment.\n"
         "• Security: Passwords and tokens managed via environment variables and excluded from Git; demo defaults are for local use only.".format(
-            rmse=RMSE, mae=MAE, r2=R2, nasa=NASA, rmse_u=RMSE_UNC, nasa_u=NASA_UNC, seed_line=SEED_LINE
+            rmse=RMSE, mae=MAE, r2=R2, nasa=NASA, rmse_u=RMSE_UNC, nasa_u=NASA_UNC, seed_line=SEED_LINE,
+            analysis_caveat=ANALYSIS_CAVEAT
         )
     )
 
