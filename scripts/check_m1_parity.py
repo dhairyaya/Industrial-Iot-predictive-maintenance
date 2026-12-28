@@ -144,7 +144,10 @@ def main() -> None:
     old = legacy_preprocess(legacy)
 
     prepared = cmapss.prepare_subset(SUBSET, rul_cap=RUL_CAP, window_length=WINDOW)
-    split = protocol.build_protocol_arrays(prepared, SEED)
+    # Explicit legacy flag: M2 changed the default to fold-only scaling.
+    split = protocol.build_protocol_arrays(
+        prepared, SEED, fold_only_preprocessing=False
+    )
     new_scaler = prepared.regime_scalers[0]
     new_train_raw = prepared.train_raw
 

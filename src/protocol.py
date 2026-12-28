@@ -3,11 +3,17 @@
 Protocol:
 1. Engine-grouped validation split: 15 % of training engines via
    ``GroupShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)``.
-2. Fit on the remaining training engines with early stopping on ``val_loss``
+2. Fit scalers (and KMeans operating regimes for FD002/FD004) on the 85 %
+   training-engine fold only, transform the 15 % validation fold with those
+   fold statistics, and fit the model with early stopping on ``val_loss``
    (patience 6, restore best weights).
-3. Refit the same architecture on all training engines for the selected epoch
-   count.
+3. Refit the preprocessing statistics and the same architecture on all
+   training engines for the selected epoch count.
 4. Evaluate test engines using their last 30 cycles (padding rule unchanged).
+
+``fold_only_preprocessing=False`` preserves the legacy M1 behaviour where a
+single scaler/KMeans fit on all training engines was used for both the
+validation and refit phases; it exists only for exact M1 parity checks.
 """
 
 from __future__ import annotations
@@ -20,7 +26,13 @@ import tensorflow as tf
 from sklearn.metrics import mean_squared_error
 from sklearn.model_selection import GroupShuffleSplit
 
-from cmapss import PreparedSubset, build_sequences, build_test_windows
+from cmapss import (
+    PreparedSubset,
+    build_sequences,
+    build_test_windows,
+    fit_preprocessing,
+    transform_frame,
+)
 
 VALIDATION_FRACTION = 0.15
 EARLY_STOPPING_PATIENCE = 6
@@ -41,6 +53,22 @@ class ProtocolSplit:
     y_all: np.ndarray
     X_test: np.ndarray
     test_engine_ids: list[int]
+    preprocessing_mode: str
+    fold_scaler_stats: list[dict]
+    full_scaler_stats: list[dict]
+    fold_cluster_centers: np.ndarray | None
+    full_cluster_centers: np.ndarray | None
+
+
+def scaler_stats(scaler) -> dict:
+    """Return JSON-friendly MinMaxScaler statistics for one regime."""
+    return {
+        "data_min": scaler.data_min_.astype(float).tolist(),
+        "data_max": scaler.data_max_.astype(float).tolist(),
+        "data_range": scaler.data_range_.astype(float).tolist(),
+        "scale": scaler.scale_.astype(float).tolist(),
+        "min": scaler.min_.astype(float).tolist(),
+    }
 
 
 class EpochTimer(tf.keras.callbacks.Callback):
@@ -78,22 +106,56 @@ def build_protocol_arrays(
     seed: int,
     validation_fraction: float = VALIDATION_FRACTION,
     window_length: int | None = None,
+    fold_only_preprocessing: bool = True,
 ) -> ProtocolSplit:
-    """Build the train/validation/all-train/test arrays for one seed."""
+    """Build the train/validation/all-train/test arrays for one seed.
+
+    With ``fold_only_preprocessing=True`` (the M2 protocol), scalers and KMeans
+    centres used during early stopping are fitted on the 85 % training-engine
+    fold only; validation rows are transformed with those fold statistics.
+    ``X_all``/``X_test`` use the full-training preprocessing for the final refit
+    and test evaluation.  Passing ``False`` reproduces the legacy M1 arrays
+    exactly.
+    """
     sequence_length = prepared.window_length if window_length is None else window_length
     sensors = prepared.active_channels
     train_engines, val_engines = split_engines(
         prepared.train, seed, validation_fraction=validation_fraction
     )
 
-    df_fit = prepared.train[prepared.train["engine_id"].isin(train_engines)]
-    df_val = prepared.train[prepared.train["engine_id"].isin(val_engines)]
+    train_raw_fold = prepared.train_raw[
+        prepared.train_raw["engine_id"].isin(train_engines)
+    ]
+    val_raw_fold = prepared.train_raw[
+        prepared.train_raw["engine_id"].isin(val_engines)
+    ]
+
+    if fold_only_preprocessing:
+        fold_fit = fit_preprocessing(
+            train_raw_fold,
+            prepared.subset,
+            active_channels=sensors,
+            dropped_channels=prepared.dropped_channels,
+            random_state=prepared.random_state,
+        )
+        df_fit = transform_frame(train_raw_fold, fold_fit)
+        df_val = transform_frame(val_raw_fold, fold_fit)
+        fold_scaler_stats = [scaler_stats(s) for s in fold_fit.regime_scalers]
+        fold_cluster_centers = fold_fit.cluster_centers
+        preprocessing_mode = "fold_only"
+    else:
+        df_fit = prepared.train[prepared.train["engine_id"].isin(train_engines)]
+        df_val = prepared.train[prepared.train["engine_id"].isin(val_engines)]
+        fold_scaler_stats = [scaler_stats(s) for s in prepared.regime_scalers]
+        fold_cluster_centers = prepared.cluster_centers
+        preprocessing_mode = "legacy_full_train"
 
     X_train, y_train, _ = build_sequences(df_fit, sensors, sequence_length)
     X_val, y_val, _ = build_sequences(df_val, sensors, sequence_length)
     X_all, y_all, _ = build_sequences(prepared.train, sensors, sequence_length)
     X_test = build_test_windows(prepared.test, sensors, sequence_length)
     test_engine_ids = sorted(int(e) for e in prepared.test["engine_id"].unique())
+    full_scaler_stats = [scaler_stats(s) for s in prepared.regime_scalers]
 
     return ProtocolSplit(
         train_engines=train_engines,
@@ -106,6 +168,11 @@ def build_protocol_arrays(
         y_all=y_all,
         X_test=X_test,
         test_engine_ids=test_engine_ids,
+        preprocessing_mode=preprocessing_mode,
+        fold_scaler_stats=fold_scaler_stats,
+        full_scaler_stats=full_scaler_stats,
+        fold_cluster_centers=fold_cluster_centers,
+        full_cluster_centers=prepared.cluster_centers,
     )
 
 
@@ -160,7 +227,7 @@ def refit_on_all_engines(
 ) -> dict:
     """Refit a fresh model on every training engine for ``selected_epochs``."""
     seed_info = set_seed_fn(seed) if set_seed_fn is not None else None
-    model = model_factory(split.X_train.shape[1], split.X_train.shape[2])
+    model = model_factory(split.X_all.shape[1], split.X_all.shape[2])
     timer = EpochTimer()
     history = model.fit(
         split.X_all,
@@ -195,6 +262,7 @@ def run_protocol(
     validation_fraction: float = VALIDATION_FRACTION,
     refit: bool = True,
     window_length: int | None = None,
+    fold_only_preprocessing: bool = True,
 ) -> dict:
     """Execute the full protocol and return model, arrays, history and timings."""
     split = build_protocol_arrays(
@@ -202,6 +270,7 @@ def run_protocol(
         seed,
         validation_fraction=validation_fraction,
         window_length=window_length,
+        fold_only_preprocessing=fold_only_preprocessing,
     )
     fitted = fit_selected_model(
         model_factory,

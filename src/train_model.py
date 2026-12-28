@@ -190,12 +190,16 @@ def train_and_evaluate(
     refit_on_all=True,
     subset="FD001",
     prepared=None,
+    fold_only_preprocessing=True,
 ):
-    """Train one model through the M1 protocol and return metrics/history.
+    """Train one model through the M1/M2 protocol and return metrics/history.
 
     Returns ``(model, scaler, produced, history)``.  For single-regime subsets
     (FD001/FD003) ``scaler`` is the ``MinMaxScaler``; for multi-regime subsets
-    it is the list of per-regime scalers.
+    it is the list of per-regime scalers.  With the default
+    ``fold_only_preprocessing=True`` (M2), validation-phase statistics come from
+    the 85 % training-engine fold only and are refitted on all training engines
+    for the final model.  ``False`` preserves the legacy M1 behaviour.
     """
     if not analysis_seed_split:
         raise ValueError(
@@ -233,6 +237,7 @@ def train_and_evaluate(
         validation_fraction=VALIDATION_FRACTION,
         refit=refit_on_all,
         window_length=sequence_length,
+        fold_only_preprocessing=fold_only_preprocessing,
     )
 
     evaluation = evaluate_predictions(
@@ -252,6 +257,8 @@ def train_and_evaluate(
         "train_engines": sorted(int(e) for e in result["split"].train_engines),
         "best_epochs": int(result["selected_epochs"]),
         "refit_on_all_engines": bool(refit_on_all),
+        "fold_only_preprocessing": bool(fold_only_preprocessing),
+        "preprocessing_mode": result["split"].preprocessing_mode,
         "train_window_rmse": round(float(result["train_window_rmse"]), 2),
         "validation_window_rmse": round(float(result["validation_window_rmse"]), 2),
         "metrics_capped": evaluation["capped"],
@@ -378,7 +385,15 @@ def main(argv=None) -> None:
     parser.add_argument(
         "--no-refit",
         action="store_true",
-        help="Skip the final all-training-engine refit (not the M1 protocol).",
+        help="Skip the final all-training-engine refit (not the M1/M2 protocol).",
+    )
+    parser.add_argument(
+        "--legacy-full-train-scaling",
+        action="store_true",
+        help=(
+            "Use the M1 legacy behaviour of fitting the scaler/KMeans once on "
+            "all training engines before the validation split (for M1 parity only)."
+        ),
     )
     parser.add_argument("--verbose", type=int, default=0, help="Keras verbosity.")
     args = parser.parse_args(argv)
@@ -415,6 +430,7 @@ def main(argv=None) -> None:
             verbose=args.verbose,
             refit_on_all=not args.no_refit,
             subset=args.subset,
+            fold_only_preprocessing=not args.legacy_full_train_scaling,
         )
         per_seed.append(produced)
 

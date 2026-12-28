@@ -38,6 +38,24 @@ KMEANS_N_INIT = 10
 
 
 @dataclass
+class PreprocessingFit:
+    """Channel, regime and scaling statistics fitted on one training frame.
+
+    ``fit_preprocessing`` can be called with only the 85 % training-engine fold
+    during model selection, or with all training engines for the final refit.
+    """
+
+    subset: str
+    active_channels: list[str]
+    dropped_channels: list[str]
+    regime_count: int
+    cluster_centers: np.ndarray | None
+    regime_scalers: list[MinMaxScaler]
+    regime_row_counts: list[int]
+    random_state: int
+
+
+@dataclass
 class PreparedSubset:
     """A loaded subset with training-only channel/regime/scaler statistics."""
 
@@ -139,6 +157,100 @@ def assign_regimes(op_values: np.ndarray, cluster_centers: np.ndarray) -> np.nda
     return distances.argmin(axis=1)
 
 
+def fit_preprocessing(
+    train_frame: pd.DataFrame,
+    subset: str,
+    active_channels: list[str] | None = None,
+    dropped_channels: list[str] | None = None,
+    random_state: int = DEFAULT_RANDOM_STATE,
+) -> PreprocessingFit:
+    """Fit channel selection, regimes and per-regime scalers on ``train_frame``.
+
+    Only rows in ``train_frame`` influence the returned statistics.  The caller
+    decides whether that frame is the 85 % training-engine fold or all training
+    engines.
+    """
+    _validate_subset(subset)
+    if active_channels is None:
+        detected_dropped = detect_constant_channels(train_frame)
+        active = [c for c in SENSOR_COLUMNS if c not in detected_dropped]
+        dropped = detected_dropped
+    else:
+        active = list(active_channels)
+        dropped_set = set(dropped_channels or [])
+        dropped = [
+            c
+            for c in SENSOR_COLUMNS
+            if c not in active or c in dropped_set
+        ]
+    if not active:
+        raise ValueError(f"No active sensor channels remain for {subset}")
+
+    regime_count = REGIME_COUNTS[subset]
+    if regime_count == 1:
+        cluster_centers = None
+        regimes = np.zeros(len(train_frame), dtype=int)
+    else:
+        cluster_centers = cluster_operating_regimes(
+            train_frame, n_regimes=regime_count, random_state=random_state
+        )
+        regimes = assign_regimes(
+            train_frame[OP_COLUMNS].to_numpy(dtype=float), cluster_centers
+        )
+
+    regime_scalers: list[MinMaxScaler] = []
+    regime_row_counts: list[int] = []
+    for regime in range(regime_count):
+        mask = regimes == regime
+        if not mask.any():
+            raise ValueError(f"Regime {regime} has no training rows for {subset}")
+        scaler = MinMaxScaler(feature_range=(0, 1))
+        scaler.fit(train_frame.loc[mask, active])
+        regime_scalers.append(scaler)
+        regime_row_counts.append(int(mask.sum()))
+
+    return PreprocessingFit(
+        subset=subset,
+        active_channels=active,
+        dropped_channels=dropped,
+        regime_count=regime_count,
+        cluster_centers=cluster_centers,
+        regime_scalers=regime_scalers,
+        regime_row_counts=regime_row_counts,
+        random_state=random_state,
+    )
+
+
+def transform_frame(
+    frame: pd.DataFrame,
+    fit: PreprocessingFit,
+    add_regime: bool = True,
+) -> pd.DataFrame:
+    """Transform sensor values with fitted per-regime training statistics."""
+    transformed = frame.copy()
+    active = fit.active_channels
+    # Sensor columns can be integer-typed; scaled values must be assigned into
+    # float storage.
+    transformed[active] = transformed[active].astype(float)
+    if fit.regime_count == 1:
+        regimes = np.zeros(len(transformed), dtype=int)
+    else:
+        if fit.cluster_centers is None:
+            raise ValueError("Multi-regime preprocessing is missing cluster centers")
+        regimes = assign_regimes(
+            transformed[OP_COLUMNS].to_numpy(dtype=float), fit.cluster_centers
+        )
+    if add_regime:
+        transformed["regime"] = regimes.astype(int)
+    for regime in range(fit.regime_count):
+        mask = regimes == regime
+        if mask.any():
+            transformed.loc[mask, active] = fit.regime_scalers[regime].transform(
+                transformed.loc[mask, active]
+            )
+    return transformed
+
+
 def build_sequences(
     frame: pd.DataFrame,
     sensor_columns: list[str],
@@ -201,52 +313,13 @@ def prepare_frames(
     test_rul = np.asarray(test_rul)
     train_raw["RUL"] = compute_rul(train_raw, rul_cap=rul_cap)
 
-    dropped_channels = detect_constant_channels(train_raw)
-    active_channels = [c for c in SENSOR_COLUMNS if c not in dropped_channels]
-    if not active_channels:
-        raise ValueError(f"No active sensor channels remain for {subset}")
-
-    regime_count = REGIME_COUNTS[subset]
-    if regime_count == 1:
-        cluster_centers = None
-        train_regimes = np.zeros(len(train_raw), dtype=int)
-        test_regimes = np.zeros(len(test_raw), dtype=int)
-    else:
-        cluster_centers = cluster_operating_regimes(
-            train_raw, n_regimes=regime_count, random_state=random_state
-        )
-        train_regimes = assign_regimes(
-            train_raw[OP_COLUMNS].to_numpy(dtype=float), cluster_centers
-        )
-        test_regimes = assign_regimes(
-            test_raw[OP_COLUMNS].to_numpy(dtype=float), cluster_centers
-        )
-
-    train_scaled = train_raw.copy()
-    test_scaled = test_raw.copy()
-    # Sensor columns can be integer-typed; scaled values must be assigned into
-    # float storage.
-    train_scaled[active_channels] = train_scaled[active_channels].astype(float)
-    test_scaled[active_channels] = test_scaled[active_channels].astype(float)
-    train_scaled["regime"] = train_regimes.astype(int)
-    test_scaled["regime"] = test_regimes.astype(int)
-
-    regime_scalers: list[MinMaxScaler] = []
-    for regime in range(regime_count):
-        train_mask = train_regimes == regime
-        if not train_mask.any():
-            raise ValueError(f"Regime {regime} has no training rows for {subset}")
-        scaler = MinMaxScaler(feature_range=(0, 1))
-        scaler.fit(train_raw.loc[train_mask, active_channels])
-        regime_scalers.append(scaler)
-        train_scaled.loc[train_mask, active_channels] = scaler.transform(
-            train_raw.loc[train_mask, active_channels]
-        )
-        test_mask = test_regimes == regime
-        if test_mask.any():
-            test_scaled.loc[test_mask, active_channels] = scaler.transform(
-                test_raw.loc[test_mask, active_channels]
-            )
+    fitted = fit_preprocessing(
+        train_raw,
+        subset,
+        random_state=random_state,
+    )
+    train_scaled = transform_frame(train_raw, fitted)
+    test_scaled = transform_frame(test_raw, fitted)
 
     return PreparedSubset(
         subset=subset,
@@ -255,16 +328,14 @@ def prepare_frames(
         test_rul=test_rul,
         train=train_scaled,
         test=test_scaled,
-        active_channels=active_channels,
-        dropped_channels=dropped_channels,
-        regime_count=regime_count,
-        cluster_centers=cluster_centers,
-        regime_scalers=regime_scalers,
-        regime_row_counts_train=np.bincount(
-            train_regimes, minlength=regime_count
-        ).astype(int).tolist(),
+        active_channels=fitted.active_channels,
+        dropped_channels=fitted.dropped_channels,
+        regime_count=fitted.regime_count,
+        cluster_centers=fitted.cluster_centers,
+        regime_scalers=fitted.regime_scalers,
+        regime_row_counts_train=fitted.regime_row_counts,
         regime_row_counts_test=np.bincount(
-            test_regimes, minlength=regime_count
+            test_scaled["regime"].to_numpy(dtype=int), minlength=fitted.regime_count
         ).astype(int).tolist(),
         rul_cap=rul_cap,
         window_length=window_length,

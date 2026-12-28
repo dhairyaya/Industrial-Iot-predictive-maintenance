@@ -140,6 +140,8 @@ def main() -> None:
         subset="FD001",
         rul_cap=125,
         sequence_length=30,
+        # M1 used one scaler fitted on all training engines before the split.
+        fold_only_preprocessing=False,
     )
     wall_clock_seconds = time.perf_counter() - t0
     finished_at = datetime.now(timezone.utc).isoformat()
