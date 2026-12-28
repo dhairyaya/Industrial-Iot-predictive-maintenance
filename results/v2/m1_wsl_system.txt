@@ -1,0 +1,6 @@
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       883Mi       898Mi       3.4Mi       2.2Gi       3.0Gi
+Swap:          1.0Gi          0B       1.0Gi
+$ nproc
+2

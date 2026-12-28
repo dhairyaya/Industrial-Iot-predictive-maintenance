@@ -1,0 +1,260 @@
+{
+  "milestone": "M1",
+  "generated_by": "scripts/build_channels.py",
+  "constant_channel_tolerance": 1e-12,
+  "default_rul_cap": 125,
+  "default_window_length": 30,
+  "regime_algorithm": "KMeans on op1..op3 (training rows only), nearest-centroid assignment",
+  "kmeans_n_init": 10,
+  "scaler": "MinMaxScaler(feature_range=(0, 1)) per regime, fit on training rows only",
+  "subsets": {
+    "FD001": {
+      "regime_count": 1,
+      "regime_method": "single_regime",
+      "kmeans_random_state": null,
+      "kmeans_n_init": null,
+      "cluster_centers": [],
+      "dropped_channels": [
+        "s1",
+        "s5",
+        "s10",
+        "s16",
+        "s18",
+        "s19"
+      ],
+      "active_channels": [
+        "s2",
+        "s3",
+        "s4",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "s11",
+        "s12",
+        "s13",
+        "s14",
+        "s15",
+        "s17",
+        "s20",
+        "s21"
+      ],
+      "n_dropped_channels": 6,
+      "n_active_channels": 15,
+      "n_train_rows": 20631,
+      "n_test_rows": 13096,
+      "regime_row_counts_train": [
+        20631
+      ],
+      "regime_row_counts_test": [
+        13096
+      ]
+    },
+    "FD002": {
+      "regime_count": 6,
+      "regime_method": "kmeans",
+      "kmeans_random_state": 42,
+      "kmeans_n_init": 10,
+      "cluster_centers": [
+        [
+          42.002976333779216,
+          0.8404851835339282,
+          100.00000000000088
+        ],
+        [
+          20.002998953459777,
+          0.7005151933021558,
+          99.9999999999996
+        ],
+        [
+          25.003038027992996,
+          0.6205018745313706,
+          60.00000000000393
+        ],
+        [
+          0.0015045126800075082,
+          0.000494343610079051,
+          99.9999999999996
+        ],
+        [
+          10.002971269762877,
+          0.2504950345849575,
+          99.9999999999996
+        ],
+        [
+          35.003048973497684,
+          0.840500584795305,
+          99.9999999999996
+        ]
+      ],
+      "dropped_channels": [],
+      "active_channels": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "s10",
+        "s11",
+        "s12",
+        "s13",
+        "s14",
+        "s15",
+        "s16",
+        "s17",
+        "s18",
+        "s19",
+        "s20",
+        "s21"
+      ],
+      "n_dropped_channels": 0,
+      "n_active_channels": 21,
+      "n_train_rows": 53759,
+      "n_test_rows": 33991,
+      "regime_row_counts_train": [
+        13458,
+        8122,
+        8002,
+        8044,
+        8096,
+        8037
+      ],
+      "regime_row_counts_test": [
+        8483,
+        5063,
+        5042,
+        5148,
+        5107,
+        5148
+      ]
+    },
+    "FD003": {
+      "regime_count": 1,
+      "regime_method": "single_regime",
+      "kmeans_random_state": null,
+      "kmeans_n_init": null,
+      "cluster_centers": [],
+      "dropped_channels": [
+        "s1",
+        "s5",
+        "s16",
+        "s18",
+        "s19"
+      ],
+      "active_channels": [
+        "s2",
+        "s3",
+        "s4",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "s10",
+        "s11",
+        "s12",
+        "s13",
+        "s14",
+        "s15",
+        "s17",
+        "s20",
+        "s21"
+      ],
+      "n_dropped_channels": 5,
+      "n_active_channels": 16,
+      "n_train_rows": 24720,
+      "n_test_rows": 16596,
+      "regime_row_counts_train": [
+        24720
+      ],
+      "regime_row_counts_test": [
+        16596
+      ]
+    },
+    "FD004": {
+      "regime_count": 6,
+      "regime_method": "kmeans",
+      "kmeans_random_state": 42,
+      "kmeans_n_init": 10,
+      "cluster_centers": [
+        [
+          42.002986632023294,
+          0.8404947645339589,
+          99.99999999999895
+        ],
+        [
+          10.002990188638261,
+          0.25050338248047993,
+          100.00000000000038
+        ],
+        [
+          25.003052631578953,
+          0.6205038735091335,
+          60.00000000000056
+        ],
+        [
+          20.002973853261445,
+          0.7005049609503954,
+          100.00000000000036
+        ],
+        [
+          0.0015082485386201938,
+          0.0004947066464529026,
+          100.00000000000038
+        ],
+        [
+          35.0030291093647,
+          0.8405064396419946,
+          100.00000000000037
+        ]
+      ],
+      "dropped_channels": [],
+      "active_channels": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "s10",
+        "s11",
+        "s12",
+        "s13",
+        "s14",
+        "s15",
+        "s16",
+        "s17",
+        "s18",
+        "s19",
+        "s20",
+        "s21"
+      ],
+      "n_dropped_channels": 0,
+      "n_active_channels": 21,
+      "n_train_rows": 61249,
+      "n_test_rows": 41214,
+      "regime_row_counts_train": [
+        15395,
+        9224,
+        9139,
+        9091,
+        9238,
+        9162
+      ],
+      "regime_row_counts_test": [
+        10382,
+        6185,
+        6107,
+        6254,
+        6054,
+        6232
+      ]
+    }
+  }
+}
